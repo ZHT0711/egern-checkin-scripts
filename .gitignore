@@ -1,0 +1,12 @@
+# 本地凭据、导出与诊断输出绝不提交。
+.env
+.env.*
+*.local.js
+*.local.yaml
+*.local.yml
+token.json
+config/token.json
+*.log
+.DS_Store
+node_modules/
+package-lock.json

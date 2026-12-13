@@ -1,0 +1,31 @@
+name: ChatflowsAI 每日签到
+description: 导入本模块后自动下载配套脚本；在网页正常登录一次获取会话，每日本地时间 12:05 自动刷新登录并签到领取 50 额度。
+icon: checkmark.seal.fill
+open_url: https://ai.chatflowsai.com/checkin/
+scriptings:
+  - http_request:
+      name: ChatflowsAI 获取登录请求
+      match: '^https://ai\.chatflowsai\.com/api/v1/auth/me(?:\?|$)'
+      script_url: https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/chatflows/chatflows.egern.js
+      timeout: 10
+      body_required: false
+  - http_response:
+      name: ChatflowsAI 获取登录响应
+      match: '^https://ai\.chatflowsai\.com/api/v1/auth/'
+      script_url: https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/chatflows/chatflows.egern.js
+      timeout: 10
+      body_required: true
+      max_size: 1048576
+  - schedule:
+      name: ChatflowsAI 每日签到
+      cron: '5 12 * * *'
+      script_url: https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/chatflows/chatflows.egern.js
+      timeout: 180
+  - generic:
+      name: ChatflowsAI 手动签到
+      script_url: https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/chatflows/chatflows.egern.js
+      timeout: 180
+mitm:
+  hostnames:
+    includes:
+      - ai.chatflowsai.com

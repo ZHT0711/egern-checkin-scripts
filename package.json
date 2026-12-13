@@ -1,0 +1,15 @@
+{
+  "name": "egern-checkin-scripts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "iOS Egern / Loon 代理站点每日签到脚本集合",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "yaml": "2.9.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
