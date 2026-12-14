@@ -5,7 +5,8 @@
  * 与本仓库其他脚本的差异：
  * 1. 签到页 /perks/ 是站点自建独立页，接口在 /perks/api/*，不在 Sub2API 的 /api/v1 内。
  * 2. /perks/api 的成功响应是裸对象，没有 {code, message, data} 包络；错误体是 {error: "..."}。
- * 3. 签到金额随连签递增（7 天一档，每天 +$20），断签从第 1 档重来；签到额度有累计上限 cap，
+ * 3. 签到金额随连签递增：checkin.ladder 是 7 天档位，当前为 $300 起、每天 +$20、第 7 天 $420 封顶
+ *    （以服务端返回的 ladder 为准，脚本不写死金额）；断签从第 1 档重来。签到额度有累计上限 cap，
  *    到上限后当天不加额度但连签照算。
  * 4. 补给箱三档（Mark I/II/III），当天消费满门槛解锁，boxes[tier] 是可用箱数，结果随机。
  *
@@ -264,10 +265,21 @@ function createJarvis(io) {
     const c = status.checkin;
     if (number(c.streak)) lines.push('连续签到：' + c.streak + ' 天');
     if (money(c.tomorrow) !== null) lines.push('明天可领：$' + money(c.tomorrow));
+    const ladder = ladderLine(c.ladder);
+    if (ladder) lines.push(ladder);
     if (money(status.spend) !== null) lines.push('今日消费：$' + money(status.spend));
     const a = status.astra;
     if (a && money(a.left) !== null && money(a.cap) !== null) lines.push('Astra 额度：$' + money(a.left) + ' / $' + money(a.cap));
     return lines;
+  }
+  // 阶梯金额完全以服务端返回为准，不写死；结构异常时整行省略。
+  function ladderLine(ladder) {
+    if (!Array.isArray(ladder) || ladder.length < 2 || !ladder.every(number)) return '';
+    const first = ladder[0], last = ladder[ladder.length - 1];
+    const step = ladder[1] - ladder[0];
+    if (step <= 0) return '签到阶梯：$' + money(first) + ' 起，第 ' + ladder.length + ' 天 $' + money(last);
+    return '签到阶梯：$' + money(first) + ' 起，每天 +$' + money(step)
+      + '，第 ' + ladder.length + ' 天 $' + money(last) + ' 封顶；断签从 $' + money(first) + ' 重来';
   }
 
   async function run(settings) {
@@ -349,10 +361,14 @@ function createJarvis(io) {
           if (claimed) {
             const amount = money(claimed.amount);
             const streak = number(claimed.streak) ? claimed.streak : null;
-            if (claimed.capped && amount === '0') {
+            // 与页面一致：capped 且 amount 不是正数（0 / null / 缺字段）都算「到上限」，
+            // 不能只判 amount === '0'，否则服务端省略 amount 时会误报「签到成功」。
+            const cappedNoGain = !!claimed.capped && !(number(claimed.amount) && claimed.amount > 0);
+            if (cappedNoGain) {
               title = '已到签到上限';
-              lines.push('签到额度已到 $' + (money(claimed.cap) ?? '—') + ' 上限，今天不加额度'
-                + (streak !== null ? '，连签照算（连续第 ' + streak + ' 天）' : '') + '。');
+              lines.push('签到攒下的额度已到 $' + (money(claimed.cap) ?? '—')
+                + ' 上限（邀请、补给箱等其他奖励不算在内），今天签到不加额度'
+                + (streak !== null ? '，连签照算（连续第 ' + streak + ' 天）' : '') + '。用掉一些后再签就会补上。');
             } else {
               title = '签到成功';
               lines.push('本次奖励：+$' + (amount ?? '—') + (streak !== null ? '（连续第 ' + streak + ' 天）' : ''));

@@ -168,7 +168,7 @@ test('签到额度到上限时不加额度但连签照算', async () => {
   ctx.storage.set(AUTH, saved());
   await entry(ctx);
   assert.equal(notes[0].subtitle, '已到签到上限');
-  assert.match(text(notes), /上限，今天不加额度，连签照算（连续第 5 天）/);
+  assert.match(text(notes), /已到 \$500 上限（邀请、补给箱等其他奖励不算在内），今天签到不加额度，连签照算（连续第 5 天）/);
 });
 
 test('领取后状态未确认时不谎报成功', async () => {
@@ -252,6 +252,7 @@ test('status 动作只查询状态', async () => {
   await entry(ctx);
   assert.equal(notes[0].subtitle, '状态已获取');
   assert.match(text(notes), /连续签到：2 天/);
+  assert.match(text(notes), /签到阶梯：\$300 起，每天 \+\$20，第 7 天 \$420 封顶；断签从 \$300 重来/);
   assert.match(text(notes), /今日消费：\$236\.50/);
   assert.match(text(notes), /Astra 额度：\$33\.80 \/ \$46\.20/);
   assert.ok(!calls.some(c => c.method === 'POST'));
@@ -421,4 +422,39 @@ test('通知不包含令牌', async () => {
   await entry(ctx);
   const t = text(notes);
   assert.ok(!t.includes(at) && !t.includes('rt-1'));
+});
+
+test('上限响应省略 amount 时也判为到上限', async () => {
+  for (const body of [{ streak: 5, capped: true, cap: 500 }, { amount: null, streak: 5, capped: true, cap: 500 }]) {
+    let st = status();
+    const { ctx, notes } = makeCtx({
+      [STATUS_URL]: () => raw(st),
+      [CHECKIN_URL]: () => { st = { ...st, checkin: { ...st.checkin, done: true } }; return raw(body); }
+    });
+    ctx.storage.set(AUTH, saved());
+    await entry(ctx);
+    assert.equal(notes[0].subtitle, '已到签到上限');
+    assert.ok(!text(notes).includes('签到成功'));
+  }
+});
+
+test('阶梯字段异常时整行省略且不崩溃', async () => {
+  for (const ladder of [undefined, [], [300], ['300', 320], null]) {
+    const { ctx, notes } = makeCtx({
+      [STATUS_URL]: raw(status({ checkin: { ...status().checkin, done: true, ladder } }))
+    });
+    ctx.storage.set(AUTH, saved());
+    await entry(ctx);
+    assert.equal(notes[0].subtitle, '今日已签到');
+    assert.ok(!text(notes).includes('签到阶梯'));
+  }
+});
+
+test('阶梯为非等差时只报首尾', async () => {
+  const { ctx, notes } = makeCtx({
+    [STATUS_URL]: raw(status({ checkin: { ...status().checkin, done: true, ladder: [300, 300, 300] } }))
+  });
+  ctx.storage.set(AUTH, saved());
+  await entry(ctx);
+  assert.match(text(notes), /签到阶梯：\$300 起，第 3 天 \$300/);
 });
