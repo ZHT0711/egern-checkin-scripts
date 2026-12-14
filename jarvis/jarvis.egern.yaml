@@ -1,0 +1,31 @@
+name: JarvisAI 签到与补给箱
+description: 导入本模块后自动下载配套脚本；在网页正常登录一次获取会话，每日本地时间 09:05 自动签到并开完三档补给箱。登录开启 Turnstile 验证码，脚本不会自动登录。
+icon: shippingbox.fill
+open_url: https://jarvisai.to/perks/
+scriptings:
+  - http_request:
+      name: JarvisAI 获取登录请求
+      match: '^https://jarvisai\.to/api/v1/auth/me(?:\?|$)'
+      script_url: https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/jarvis/jarvis.egern.js
+      timeout: 10
+      body_required: false
+  - http_response:
+      name: JarvisAI 获取登录响应
+      match: '^https://jarvisai\.to/api/v1/auth/'
+      script_url: https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/jarvis/jarvis.egern.js
+      timeout: 10
+      body_required: true
+      max_size: 1048576
+  - schedule:
+      name: JarvisAI 每日签到
+      cron: '5 9 * * *'
+      script_url: https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/jarvis/jarvis.egern.js
+      timeout: 240
+  - generic:
+      name: JarvisAI 手动签到
+      script_url: https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/jarvis/jarvis.egern.js
+      timeout: 240
+mitm:
+  hostnames:
+    includes:
+      - jarvisai.to
