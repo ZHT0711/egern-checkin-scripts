@@ -1,0 +1,31 @@
+name: 轻享 AI 每日签到
+description: 导入本模块后自动下载配套脚本；在网页正常登录一次获取会话，每日本地时间 09:15 自动签到。签到可能抽中每日锦鲤，奖励自动入账余额。补签不自动执行，需手动指定日期。
+icon: calendar.badge.checkmark
+open_url: https://gogo.aiqingxiang.xyz/check-in
+scriptings:
+  - http_request:
+      name: 轻享 AI 获取登录请求
+      match: '^https://gogo\.aiqingxiang\.xyz/api/v1/auth/me(?:\?|$)'
+      script_url: https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/gogo/gogo.egern.js
+      timeout: 10
+      body_required: false
+  - http_response:
+      name: 轻享 AI 获取登录响应
+      match: '^https://gogo\.aiqingxiang\.xyz/api/v1/auth/'
+      script_url: https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/gogo/gogo.egern.js
+      timeout: 10
+      body_required: true
+      max_size: 1048576
+  - schedule:
+      name: 轻享 AI 每日签到
+      cron: '15 9 * * *'
+      script_url: https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/gogo/gogo.egern.js
+      timeout: 120
+  - generic:
+      name: 轻享 AI 手动签到
+      script_url: https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/gogo/gogo.egern.js
+      timeout: 120
+mitm:
+  hostnames:
+    includes:
+      - gogo.aiqingxiang.xyz

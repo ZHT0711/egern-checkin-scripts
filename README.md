@@ -10,6 +10,7 @@ iOS 端 [Egern](https://egernapp.com/) 与 Loon 的每日签到自动化脚本�
 |---|---|---|---|---|
 | [`chatflows/`](chatflows/) | [ChatflowsAI](https://ai.chatflowsai.com) | Egern | `5 12 * * *` | 每日 +50 额度 |
 | [`freegg/`](freegg/) | [FreeGG](https://freegg.app/)（New API 网关） | Egern | `10 9 * * *` | 每日额度发放 |
+| [`gogo/`](gogo/) | [轻享 AI](https://gogo.aiqingxiang.xyz) | Egern | `15 9 * * *` | 每日签到 + 每日锦鲤 |
 | [`jarvis/`](jarvis/) | [贾维斯公益站](https://jarvisai.to) | Egern | `5 9 * * *` | 每日签到 + 三档补给箱 |
 | [`xingchi/`](xingchi/) | 星驰 API（Sub2API） | Egern + Loon | `0 9 * * *` | 每日签到奖励 |
 | [`workbuddy/`](workbuddy/) | WorkBuddy / 腾讯 CodeBuddy 中国区 | Egern | `5 9 * * *` | 每日签到 + 成长计划（实验性） |
@@ -22,6 +23,7 @@ iOS 端 [Egern](https://egernapp.com/) 与 Loon 的每日签到自动化脚本�
 |---|---|
 | ChatflowsAI | `https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/chatflows/chatflows.egern.yaml` |
 | FreeGG | `https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/freegg/freegg.module.yaml` |
+| 轻享 AI | `https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/gogo/gogo.egern.yaml` |
 | JarvisAI | `https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/jarvis/jarvis.egern.yaml` |
 | 星驰（Egern） | `https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/xingchi/xingchi.egern.yaml` |
 | 星驰（Loon） | `https://raw.githubusercontent.com/ZHT0711/egern-checkin-scripts/main/xingchi/xingchi.loon.lpx` |
@@ -43,6 +45,7 @@ iOS 端 [Egern](https://egernapp.com/) 与 Loon 的每日签到自动化脚本�
 ```
 chatflows/   ChatflowsAI 每日签到（Egern）
 freegg/      FreeGG 每日额度（Egern）
+gogo/        轻享 AI 签到与每日锦鲤（Egern）
 jarvis/      贾维斯公益站签到与补给箱（Egern）
 xingchi/     星驰 API 签到（Egern + Loon）
 workbuddy/   WorkBuddy / CodeBuddy CN 签到与令牌采集（Egern）
@@ -57,12 +60,13 @@ npm install
 npm test
 ```
 
-304 项测试全部为本地 mock，不发起真实网络请求，不含真实凭据。
+342 项测试全部为本地 mock，不发起真实网络请求，不含真实凭据。
 
 | 子目录 | 测试内容 |
 |---|---|
 | `chatflows/tests` | 令牌捕获、2FA 拒绝、请求头兜底、签到成功、已签到、409 冲突、状态未确认、过期刷新、401 重试、刷新被拒、非 JSON、并发锁、手动令牌导入与校验 |
 | `freegg/tests` | 登录、额度发放日志确认、余额与消耗统计 |
+| `gogo/tests` | 令牌捕获、签到、连签加成、锦鲤中奖、已签到、状态未确认、补签手动开关、四个 action、过期刷新、401 重试、刷新被拒、非 JSON、并发锁 |
 | `jarvis/tests` | 令牌捕获、签到、连签上限、补给箱开启与失败处理、封禁账号、四个 action |
 | `xingchi/tests` | Egern / Loon 双端模块结构、令牌捕获与签到流程 |
 | `workbuddy/tests` | 模块结构、签到、令牌采集、成长计划（实验性） |
