@@ -24,10 +24,13 @@ function pad(n) { return String(n).padStart(2, "0"); }
 function todayStr(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
-// 今天某时刻的秒级时间戳
+// 今天某时刻的秒级时间戳。
+// 凌晨运行时「今天 09:00」还是未来，脚本会正确地把它当未发生而过滤掉，
+// 所以指定时刻若已过去就退回当前小时，保证构造的记录一定是「今天且已发生」。
 function todayAt(hour = 9) {
-  const d = new Date();
-  d.setHours(hour, 0, 0, 0);
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, 0, 0, 0);
+  if (d.getTime() > now.getTime()) d.setHours(now.getHours(), 0, 0, 0);
   return Math.floor(d.getTime() / 1000);
 }
 

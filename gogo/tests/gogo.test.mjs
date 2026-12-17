@@ -513,3 +513,100 @@ test('通知不包含令牌', async () => {
   const t = text(notes);
   assert.ok(!t.includes(at) && !t.includes('rt-1'));
 });
+
+test('通知抛错时降级重试，签到结果不静默丢失', async () => {
+  let st = status();
+  const { ctx, notes, store } = makeCtx({
+    [STATUS_URL]: () => ok(st),
+    [CHECKIN_URL]: () => { st = { ...st, checked_in_today: true }; return ok({ reward_amount: 6 }); }
+  });
+  ctx.storage.set(AUTH, saved());
+  let attempt = 0;
+  ctx.notify = n => {
+    attempt++;
+    if (attempt === 1) throw new Error('openUrl rejected');
+    notes.push(n);
+  };
+  await entry(ctx);
+  assert.equal(attempt, 2, '应降级重试一次');
+  // 第二级只去掉 action，subtitle 必须保留——「签到成功」不能丢。
+  assert.equal(notes[0].title, '轻享 AI');
+  assert.equal(notes[0].subtitle, '签到成功');
+  assert.equal(notes[0].action, undefined);
+  assert.match(notes[0].body, /本次奖励：\+\$6/);
+  // 结果已落盘，status 可回放。
+  assert.equal(JSON.parse(store.get('gogo.last.v1')).title, '签到成功');
+});
+
+test('通知两次都抛错时脚本仍正常结束且结果落盘', async () => {
+  let st = status();
+  const { ctx, store } = makeCtx({
+    [STATUS_URL]: () => ok(st),
+    [CHECKIN_URL]: () => { st = { ...st, checked_in_today: true }; return ok({ reward_amount: 6 }); }
+  });
+  ctx.storage.set(AUTH, saved());
+  let attempts = 0;
+  ctx.notify = () => { attempts++; throw new Error('notification rejected'); };
+  await entry(ctx);  // 不得抛错
+  assert.equal(attempts, 3, '三级都应尝试');
+  const last = JSON.parse(store.get('gogo.last.v1'));
+  assert.equal(last.title, '签到成功');
+  assert.match(last.body, /本次奖励：\+\$6/);
+});
+
+test('status 动作回放上次运行结果且不覆盖它', async () => {
+  let st = status();
+  const { ctx, notes, store } = makeCtx({
+    [STATUS_URL]: () => ok(st),
+    [CHECKIN_URL]: () => { st = { ...st, checked_in_today: true }; return ok({ reward_amount: 6 }); }
+  });
+  ctx.storage.set(AUTH, saved());
+  await entry(ctx);
+  const before = store.get('gogo.last.v1');
+  ctx.env = { action: 'status' };
+  await entry(ctx);
+  const replay = notes[notes.length - 1];
+  assert.equal(replay.subtitle, '状态已获取');
+  assert.match(replay.body, /上次运行：/);
+  assert.match(replay.body, /签到成功/);
+  assert.equal(store.get('gogo.last.v1'), before, 'status 不应覆盖上次签到记录');
+});
+
+test('令牌捕获通知不覆盖上次签到记录', async () => {
+  const { ctx, store } = captureCtx({ code: 0, message: 'ok', data: {
+    access_token: mkToken('u1', nowSec + 3600), refresh_token: 'rt-1', expires_in: 3600, user: { id: 'u1' }
+  } });
+  ctx.storage.set('gogo.last.v1', JSON.stringify({ title: '签到成功', body: 'x', at: Date.now() }));
+  const before = store.get('gogo.last.v1');
+  await entry(ctx);
+  assert.equal(store.get('gogo.last.v1'), before);
+});
+
+test('签到成功后不再重复查询状态', async () => {
+  let st = status();
+  const { ctx, calls } = makeCtx({
+    [STATUS_URL]: () => ok(st),
+    [CHECKIN_URL]: () => { st = { ...st, checked_in_today: true }; return ok({ reward_amount: 6 }); }
+  });
+  ctx.storage.set(AUTH, saved());
+  await entry(ctx);
+  // 签到前 1 次 + 签到后确认 1 次，共 2 次，不再有第 3 次。
+  assert.equal(calls.filter(c => c.url.endsWith('/status')).length, 2);
+});
+
+test('通知前两级都失败时降级到最简 payload', async () => {
+  let st = status();
+  const { ctx, notes, store } = makeCtx({
+    [STATUS_URL]: () => ok(st),
+    [CHECKIN_URL]: () => { st = { ...st, checked_in_today: true }; return ok({ reward_amount: 6 }); }
+  });
+  ctx.storage.set(AUTH, saved());
+  let attempt = 0;
+  ctx.notify = n => { attempt++; if (attempt < 3) throw new Error('rejected'); notes.push(n); };
+  await entry(ctx);
+  assert.equal(attempt, 3);
+  assert.equal(notes[0].title, '轻享 AI');
+  assert.equal(notes[0].subtitle, undefined);
+  assert.match(notes[0].body, /本次奖励/);
+  assert.equal(JSON.parse(store.get('gogo.last.v1')).title, '签到成功');
+});

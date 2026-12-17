@@ -27,7 +27,23 @@ export default async function(ctx) {
     now: () => Date.now(),
     debug: args.DEBUG === 'true',
     log: text => console.log('[GogoAI] ' + text),
-    notify: (title, subtitle, body, url) => ctx.notify({ title, subtitle, body, action: { type: 'openUrl', url } }),
+    // 通知必须永不抛错：签到已经成功执行，通知失败绝不能让整个运行静默结束。
+    // 三级降级：完整 → 去掉 action（openUrl 最易被拒）→ 只留 title+body。失败只记日志。
+    notify: (title, subtitle, body, url) => {
+      const text = body === undefined || body === null ? '' : String(body);
+      const full = { title, subtitle, body: text };
+      if (url) full.action = { type: 'openUrl', url };
+      const attempts = [full, { title, subtitle, body: text }, { title, body: text || subtitle || '' }];
+      for (let i = 0; i < attempts.length; i++) {
+        try { ctx.notify(attempts[i]); return true; }
+        catch (error) {
+          console.log('[GogoAI] 通知第 ' + (i + 1) + ' 级发送失败：'
+            + (error && error.message ? error.message : error));
+        }
+      }
+      console.log('[GogoAI] 通知全部失败；结果已写入 storage，可用 status 动作查看。');
+      return false;
+    },
     http: async (method, url, headers, body) => {
       const options = { headers, timeout: 15000, redirect: 'manual', credentials: 'omit', insecureTls: false };
       // Egern 的 body 支持对象并会自动序列化；这里显式序列化，不依赖隐式行为。
@@ -58,6 +74,7 @@ function createGogo(io) {
   const PAGE = HOST + '/check-in';
   const KEY = 'gogo.auth.v1';
   const LOCK = 'gogo.run.lock.v1';
+  const LAST = 'gogo.last.v1';
   const ACTIONS = ['checkin', 'status', 'makeup', 'clear'];
   const MAKEUP_METHODS = ['card', 'balance'];
 
@@ -68,7 +85,13 @@ function createGogo(io) {
     && !/[\r\n\x00]/.test(value) ? value.trim().replace(/^Bearer\s+/i, '') : '';
   const number = value => typeof value === 'number' && Number.isFinite(value);
   const money = value => number(value) ? value.toFixed(2).replace(/\.00$/, '') : null;
-  const notify = (subtitle, body) => io.notify('轻享 AI', subtitle, body, PAGE);
+  const notify = (subtitle, body, keepLast) => {
+    const text = body === undefined || body === null ? '' : String(body);
+    // 通知可能被系统丢弃或抛错，所以每次运行结果都落盘，status 动作可随时回看。
+    // keepLast 为真时不覆盖（status 回放与令牌捕获通知不该冲掉上一次签到记录）。
+    if (!keepLast) { try { io.set(LAST, JSON.stringify({ title: subtitle, body: text, at: io.now() })); } catch (_) {} }
+    io.notify('轻享 AI', subtitle, text, PAGE);
+  };
 
   // 服务端固定 Asia/Shanghai（公开设置 server_timezone），按 UTC+8 格式化，不依赖 Intl。
   function fmtTime(iso) {
@@ -132,7 +155,7 @@ function createGogo(io) {
       if (endpoint === '/auth/refresh' && before.subject && next.subject && before.subject !== next.subject) return;
       write(next);
       if (!before.refresh || before.subject !== next.subject) {
-        notify('登录信息已获取', refresh ? '已保存会话，可手动运行签到；后续会自动刷新登录状态。' : '已获取短期 Token；请等待网页刷新或重新登录，以获取刷新令牌。');
+        notify('登录信息已获取', refresh ? '已保存会话，可手动运行签到；后续会自动刷新登录状态。' : '已获取短期 Token；请等待网页刷新或重新登录，以获取刷新令牌。', true);
       }
       return;
     }
@@ -148,7 +171,7 @@ function createGogo(io) {
     if (!before.refresh && sameAccount && before.expiresAt > (parsed.expiresAt || 0)) return;
     write(authState(access, '', null, null, before));
     if (!before.access || (before.subject && before.subject !== parsed.subject)) {
-      notify('已获取临时登录状态', '请重新登录或保持网页打开，等待刷新令牌捕获成功后再运行签到。');
+      notify('已获取临时登录状态', '请重新登录或保持网页打开，等待刷新令牌捕获成功后再运行签到。', true);
     }
   }
 
@@ -309,7 +332,17 @@ function createGogo(io) {
       if (!validStatus(status)) throw ownError('签到状态格式与预期不符，请到网页核对。');
 
       if (action === 'status') {
-        notify('状态已获取', statusLines(status).join('\n') || '当前会话可以正常访问账户。');
+        const lines = statusLines(status);
+        // 通知可能被系统吞掉或抛错，这里回放上一次运行的落盘结果，便于排查「签到成功但没通知」。
+        try {
+          const last = JSON.parse(io.get(LAST) || 'null');
+          if (last && last.title) {
+            lines.push('——');
+            lines.push('上次运行：' + (fmtTime(new Date(last.at).toISOString()) || '时间未知') + '｜' + last.title);
+            if (last.body) lines.push(String(last.body).split('\n')[0]);
+          }
+        } catch (_) {}
+        notify('状态已获取', lines.join('\n') || '当前会话可以正常访问账户。', true);
         return;
       }
       if (status.enabled !== true) {
@@ -386,10 +419,9 @@ function createGogo(io) {
         }
       }
 
-      try {
-        status = await getStatus();
-        lines.push(...statusLines(status));
-      } catch (_) { lines.push('状态刷新暂未成功，可到网页查看。'); }
+      // 上面每条分支都已拿到刚查过的状态，不再重复请求，省一次往返与一次失败点。
+      try { lines.push(...statusLines(status)); }
+      catch (_) { lines.push('状态明细解析失败，可到网页查看。'); }
       if (status && status.check_in_date) lines.push('签到日期：' + status.check_in_date);
       if (!state.refresh) lines.push('当前仅有短期 Token，请重新登录获取刷新令牌。');
       notify(title, lines.join('\n') || '网站已确认今日签到。');
